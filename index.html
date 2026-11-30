@@ -81,6 +81,17 @@
   #chart .score { fill: var(--score-fill); stroke: var(--score-stroke); stroke-width: 3; stroke-linejoin: round; }
   #chart .dot { stroke: var(--panel); stroke-width: 2; }
   #chart .center-shape { fill: var(--center); stroke: var(--grid); stroke-width: 1.5; }
+  .submit { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; width: 100%; max-width: 760px; }
+  .submit button {
+    font: inherit; font-size: 17px; font-weight: 900; cursor: pointer; border: 0; border-radius: 6px;
+    padding: 10px 28px; background: var(--accent); color: #1d2a30;
+  }
+  .submit button:hover { filter: brightness(0.94); }
+  .submit button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .submit button:disabled { opacity: .6; cursor: wait; }
+  .status { font-size: 15px; font-weight: 700; color: var(--muted); }
+  .status.ok { color: #2f9a55; }
+  .status.error { color: var(--score-stroke); }
   @media (prefers-reduced-motion: reduce) {
     #chart .badge circle { transition: none; }
   }
@@ -105,6 +116,10 @@
       <span class="total" id="total">0 / 80</span>
     </div>
     <svg id="chart" viewBox="0 0 700 700" xmlns="http://www.w3.org/2000/svg" aria-label="八角形評估圖"></svg>
+    <div class="submit">
+      <button type="button" id="submitBtn">送出評分</button>
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+    </div>
   </section>
 </main>
 
@@ -121,6 +136,8 @@ const DRIVES = [
 ];
 const MAX = 10;
 const STORE_KEY = "bg-assessment-v2";
+// Google Apps Script web app that appends each submission to the 評分 sheet
+const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbxD3BqCEIZb5nPmI1-3cZO5RWbmrRcxvy_T3PCwnspssceFDdAfNU_UJfcZNA9oFxU1/exec";
 
 function load() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
@@ -203,6 +220,36 @@ function render() {
 
 buildChart();
 render();
+
+/* ---------- Submit to Google Sheets ---------- */
+const submitBtn = document.getElementById("submitBtn");
+const statusEl = document.getElementById("status");
+const showStatus = (text, kind = "") => { statusEl.textContent = text; statusEl.className = `status ${kind}`; };
+
+submitBtn.addEventListener("click", async () => {
+  const designer = designerEl.value.trim();
+  if (!designer) {
+    showStatus("請先填寫設計者姓名", "error");
+    designerEl.focus();
+    return;
+  }
+  submitBtn.disabled = true;
+  showStatus("送出中…");
+  try {
+    // A plain-text body keeps this a "simple" request, so the browser skips the CORS preflight Apps Script can't answer.
+    const res = await fetch(SHEET_ENDPOINT, {
+      method: "POST",
+      body: JSON.stringify({ designer, scores, total: scores.reduce((a, b) => a + b, 0) }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error("rejected");
+    showStatus(`已送出（${new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })}）`, "ok");
+  } catch {
+    showStatus("送出失敗，請檢查網路後再試一次", "error");
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
 </script>
 </body>
 </html>
