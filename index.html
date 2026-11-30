@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>教育桌遊設計評估</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+  /* Layout: one centered octagon board; tap a colored badge to raise its score. */
+  :root {
+    --bg: #e9eef0;
+    --panel: #ffffff;
+    --ink: #1d2a30;
+    --muted: #5f6f76;
+    --grid: #c9d4d8;
+    --bar: #1d2a30;
+    --bar-ink: #ffffff;
+    --accent: #f2b632;
+    --score-fill: rgba(214, 69, 50, 0.26);
+    --score-stroke: #d64532;
+    --center: #ffffff;
+    --center-ink: #ffffff;
+    --font: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12181b; --panel: #1b2327; --ink: #e6edef; --muted: #96a6ac; --grid: #3a484e;
+      --bar: #0b1012; --bar-ink: #e6edef; --accent: #f2b632;
+      --score-fill: rgba(255, 112, 88, 0.28); --score-stroke: #ff7058; --center: #1b2327; --center-ink: #12181b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12181b; --panel: #1b2327; --ink: #e6edef; --muted: #96a6ac; --grid: #3a484e;
+    --bar: #0b1012; --bar-ink: #e6edef; --accent: #f2b632;
+    --score-fill: rgba(255, 112, 88, 0.28); --score-stroke: #ff7058; --center: #1b2327; --center-ink: #12181b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; }
+
+  header { background: var(--bar); color: var(--bar-ink); }
+  .header-inner {
+    max-width: 900px; margin: 0 auto; padding-block: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 900; letter-spacing: 1px; text-wrap: balance; }
+
+  main {
+    max-width: 900px; margin: 0 auto; padding-block: 20px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .board { background: var(--panel); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .designer { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 760px; }
+  .designer label { font-weight: 900; font-size: 17px; white-space: nowrap; }
+  .designer input {
+    flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 8px 12px;
+    border: 1px solid var(--grid); border-radius: 6px; background: var(--panel); color: var(--ink);
+  }
+  .designer input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; width: 100%; max-width: 760px; }
+  .hint { margin: 0; color: var(--muted); font-size: 14px; }
+  .total { font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; }
+
+  #chart { width: 100%; max-width: 760px; height: auto; display: block; }
+  #chart .ring { fill: none; stroke: var(--grid); stroke-width: 1; }
+  #chart .ring.outer { stroke: var(--ink); stroke-width: 3; }
+  #chart .axis { stroke: var(--grid); stroke-width: 1; }
+  #chart .badge { cursor: pointer; outline: none; }
+  #chart .badge circle { transition: transform .12s ease; transform-box: fill-box; transform-origin: center; }
+  #chart .badge:hover circle { transform: scale(1.06); }
+  #chart .badge:active circle { transform: scale(0.96); }
+  #chart .badge:focus-visible circle { stroke: var(--accent); stroke-width: 5; }
+  #chart .badge text { pointer-events: none; user-select: none; }
+  #chart .badge-name { fill: #fff; font-size: 26px; font-weight: 900; font-family: var(--font); }
+  #chart .badge-value { fill: #fff; font-size: 30px; font-weight: 900; font-family: var(--font); }
+  #chart .score { fill: var(--score-fill); stroke: var(--score-stroke); stroke-width: 3; stroke-linejoin: round; }
+  #chart .dot { stroke: var(--panel); stroke-width: 2; }
+  #chart .center-shape { fill: var(--center); stroke: var(--grid); stroke-width: 1.5; }
+  @media (prefers-reduced-motion: reduce) {
+    #chart .badge circle { transition: none; }
+  }
+</style>
+
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <h1>教育桌遊設計評估</h1>
+  </div>
+</header>
+
+<main>
+  <section class="board">
+    <div class="designer">
+      <label for="designer">設計者</label>
+      <input type="text" id="designer" placeholder="輸入設計者姓名" autocomplete="off">
+    </div>
+    <div class="meta">
+      <p class="hint">點外圈色圓加 1 分，滿 10 分後再點回到 0。</p>
+      <span class="total" id="total">0 / 80</span>
+    </div>
+    <svg id="chart" viewBox="0 0 700 700" xmlns="http://www.w3.org/2000/svg" aria-label="八角形評估圖"></svg>
+  </section>
+</main>
+
+<script>
+const DRIVES = [
+  { name: "創新性", color: "#d64532" },
+  { name: "遊戲性", color: "#e07b1f" },
+  { name: "學習性", color: "#b8920c" },
+  { name: "平衡性", color: "#2f9a55" },
+  { name: "互動性", color: "#13897a" },
+  { name: "易學性", color: "#2a74b8" },
+  { name: "情境性", color: "#7d47a8" },
+  { name: "美感度", color: "#c02a6b" },
+];
+const MAX = 10;
+const STORE_KEY = "bg-assessment-v2";
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ scores, designer: designerEl.value })); } catch {}
+}
+
+const saved = load();
+let scores = Array.isArray(saved.scores) && saved.scores.length === 8 ? saved.scores : Array(8).fill(0);
+const designerEl = document.getElementById("designer");
+designerEl.value = typeof saved.designer === "string" ? saved.designer : "";
+designerEl.addEventListener("input", save);
+
+/* ---------- Octagon chart ---------- */
+const svg = document.getElementById("chart");
+const NS = "http://www.w3.org/2000/svg";
+const C = 350, R = 205, INNER = 88, BADGE = 62;   // center, outer radius, center-octagon radius, label badge radius
+const angle = i => (-90 + 45 * i) * Math.PI / 180;
+const pt = (i, r) => [C + r * Math.cos(angle(i)), C + r * Math.sin(angle(i))];
+const radius = v => INNER + (R - INNER) * v / MAX;
+const el = (tag, attrs, parent = svg) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e); return e;
+};
+const ring = r => DRIVES.map((_, i) => pt(i, r).join(",")).join(" ");
+
+// Each tap adds one point; past MAX it wraps back to 0.
+function bump(i) {
+  scores[i] = scores[i] >= MAX ? 0 : scores[i] + 1;
+  render(); save();
+}
+
+function buildChart() {
+  svg.innerHTML = "";
+  // Colored wedges per drive
+  DRIVES.forEach((d, i) => {
+    const a = pt(i - 0.5, R / Math.cos(Math.PI / 8)), b = pt(i + 0.5, R / Math.cos(Math.PI / 8));
+    el("path", { d: `M${C},${C} L${a} L${b} Z`, fill: d.color, "fill-opacity": 0.09 });
+  });
+  for (let v = 2; v <= MAX; v += 2) {
+    el("polygon", { points: ring(radius(v)), class: v === MAX ? "ring outer" : "ring" });
+  }
+  DRIVES.forEach((d, i) => {
+    const [x1, y1] = pt(i, INNER), [x2, y2] = pt(i, R);
+    el("line", { x1, y1, x2, y2, class: "axis" });
+  });
+  el("polygon", { class: "score" });
+  DRIVES.forEach((d, i) => el("circle", { class: "dot", "data-idx": i, r: 7, fill: d.color }));
+  el("polygon", { points: ring(INNER), class: "center-shape" });
+
+  // Clickable badges around the outside
+  DRIVES.forEach((d, i) => {
+    const [lx, ly] = pt(i, R + BADGE + 8);
+    const g = el("g", { class: "badge", role: "button", tabindex: 0, "data-idx": i });
+    el("circle", { cx: lx, cy: ly, r: BADGE, fill: d.color }, g);
+    el("text", { x: lx, y: ly - 14, "text-anchor": "middle", "dominant-baseline": "middle", class: "badge-name" }, g).textContent = d.name;
+    el("text", { x: lx, y: ly + 22, "text-anchor": "middle", "dominant-baseline": "middle", class: "badge-value" }, g);
+    g.addEventListener("click", () => bump(i));
+    g.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bump(i); }
+    });
+  });
+}
+
+function render() {
+  svg.querySelector("polygon.score").setAttribute("points", scores.map((v, i) => pt(i, radius(v)).join(",")).join(" "));
+  svg.querySelectorAll("circle.dot").forEach(c => {
+    const [x, y] = pt(+c.dataset.idx, radius(scores[+c.dataset.idx]));
+    c.setAttribute("cx", x); c.setAttribute("cy", y);
+  });
+  svg.querySelectorAll("g.badge").forEach(g => {
+    const i = +g.dataset.idx;
+    g.querySelector(".badge-value").textContent = scores[i];
+    g.setAttribute("aria-label", `${DRIVES[i].name} ${scores[i]} 分，點一下加 1 分`);
+  });
+  document.getElementById("total").textContent = `總分 ${scores.reduce((a, b) => a + b, 0)} / ${MAX * 8}`;
+}
+
+buildChart();
+render();
+</script>
+</body>
+</html>
